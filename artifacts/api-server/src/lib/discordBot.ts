@@ -61,9 +61,12 @@ async function ytdlpInfo(url: string): Promise<YtDlpInfo | null> {
       id: String(j["id"] ?? ""),
       title: String(j["title"] ?? "Unknown"),
       webpage_url: String(j["webpage_url"] ?? url),
-      duration: typeof j["duration"] === "number" ? (j["duration"] as number) : null,
-      uploader: typeof j["uploader"] === "string" ? (j["uploader"] as string) : null,
-      thumbnail: typeof j["thumbnail"] === "string" ? (j["thumbnail"] as string) : null,
+      duration:
+        typeof j["duration"] === "number" ? (j["duration"] as number) : null,
+      uploader:
+        typeof j["uploader"] === "string" ? (j["uploader"] as string) : null,
+      thumbnail:
+        typeof j["thumbnail"] === "string" ? (j["thumbnail"] as string) : null,
     };
   } catch (err) {
     logger.error({ err, url }, "yt-dlp info failed");
@@ -268,7 +271,10 @@ export async function searchYouTube(
         title: item.name,
         url: item.url,
         thumbnail: item.thumbnail ?? null,
-        durationSec: typeof item.duration === "string" ? parseDurationStr(item.duration) : 0,
+        durationSec:
+          typeof item.duration === "string"
+            ? parseDurationStr(item.duration)
+            : 0,
         author: item.author?.name ?? null,
       });
     }
@@ -399,17 +405,33 @@ export async function botPlay(
   queuePosition: number;
 }> {
   if (!client) {
-    return { ok: false, message: "Bot is not online", track: null, queuePosition: 0 };
+    return {
+      ok: false,
+      message: "Bot is not online",
+      track: null,
+      queuePosition: 0,
+    };
   }
   const guild = client.guilds.cache.get(guildId);
   if (!guild) {
-    return { ok: false, message: "Bot is not in this server", track: null, queuePosition: 0 };
+    return {
+      ok: false,
+      message: "Bot is not in this server",
+      track: null,
+      queuePosition: 0,
+    };
   }
   const s = getOrCreateState(guildId);
   if (!s.connection) {
     if (fallbackChannelId) {
-      const j = await botJoinChannel(guildId, fallbackChannelId, requestedBy, userId);
-      if (!j.ok) return { ok: false, message: j.message, track: null, queuePosition: 0 };
+      const j = await botJoinChannel(
+        guildId,
+        fallbackChannelId,
+        requestedBy,
+        userId,
+      );
+      if (!j.ok)
+        return { ok: false, message: j.message, track: null, queuePosition: 0 };
     } else {
       return {
         ok: false,
@@ -421,7 +443,12 @@ export async function botPlay(
   }
   const track = await resolveTrack(query, requestedBy);
   if (!track) {
-    return { ok: false, message: "Could not find that track", track: null, queuePosition: 0 };
+    return {
+      ok: false,
+      message: "Could not find that track",
+      track: null,
+      queuePosition: 0,
+    };
   }
   await logAction({
     guildId,
@@ -433,7 +460,12 @@ export async function botPlay(
   });
   if (!s.current) {
     await playTrack(s, track);
-    return { ok: true, message: `Now playing ${track.title}`, track, queuePosition: 0 };
+    return {
+      ok: true,
+      message: `Now playing ${track.title}`,
+      track,
+      queuePosition: 0,
+    };
   }
   s.queue.push(track);
   return {
@@ -601,28 +633,49 @@ const SLASH_COMMANDS = [
     .setName("play")
     .setDescription("Play a YouTube link or search term")
     .addStringOption((o) =>
-      o.setName("query").setDescription("YouTube URL or search").setRequired(true),
+      o
+        .setName("query")
+        .setDescription("YouTube URL or search")
+        .setRequired(true),
     ),
   new SlashCommandBuilder().setName("pause").setDescription("Pause playback"),
   new SlashCommandBuilder().setName("resume").setDescription("Resume playback"),
-  new SlashCommandBuilder().setName("skip").setDescription("Skip current track"),
+  new SlashCommandBuilder()
+    .setName("skip")
+    .setDescription("Skip current track"),
   new SlashCommandBuilder()
     .setName("stop")
     .setDescription("Stop and clear the queue"),
   new SlashCommandBuilder()
     .setName("queue")
     .setDescription("Show the current queue"),
+  new SlashCommandBuilder()
+    .setName("dashboard")
+    .setDescription("Link zum Dashboard"),
 ];
 
 export const COMMAND_LIST = [
-  { name: "join", description: "Join your current voice channel", usage: "/join" },
+  {
+    name: "join",
+    description: "Join your current voice channel",
+    usage: "/join",
+  },
   { name: "leave", description: "Leave the voice channel", usage: "/leave" },
-  { name: "play", description: "Play a YouTube link or search term", usage: "/play <query>" },
+  {
+    name: "play",
+    description: "Play a YouTube link or search term",
+    usage: "/play <query>",
+  },
   { name: "pause", description: "Pause the current track", usage: "/pause" },
   { name: "resume", description: "Resume the current track", usage: "/resume" },
   { name: "skip", description: "Skip to the next track", usage: "/skip" },
-  { name: "stop", description: "Stop playback and clear the queue", usage: "/stop" },
+  {
+    name: "stop",
+    description: "Stop playback and clear the queue",
+    usage: "/stop",
+  },
   { name: "queue", description: "Show the current queue", usage: "/queue" },
+  { name: "dashboard", description: "Link zum Dashboard", usage: "/dashboard" },
 ];
 
 async function registerSlashCommands(): Promise<void> {
@@ -677,7 +730,13 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
       const member = await interaction.guild.members.fetch(userId);
       if (member.voice.channel) fallbackChannelId = member.voice.channel.id;
       await interaction.deferReply();
-      const r = await botPlay(guildId, query, userTag, userId, fallbackChannelId);
+      const r = await botPlay(
+        guildId,
+        query,
+        userTag,
+        userId,
+        fallbackChannelId,
+      );
       await interaction.editReply(r.message);
       return;
     }
@@ -734,6 +793,15 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
       await interaction.reply({ content: lines.join("\n"), ephemeral: true });
       return;
     }
+    case "dashboard": {
+      const dashboardUrl =
+        "https://f0d1064b-1065-4ba0-8cd8-49b5d257372d-00-5xc51s04zkht.picard.replit.dev/login";
+      await interaction.reply({
+        content: `🔗 **Dashboard**: ${dashboardUrl}`,
+        ephemeral: true,
+      });
+      return;
+    }
   }
 }
 
@@ -751,7 +819,10 @@ export async function startDiscordBot(): Promise<void> {
     ],
   });
   client.once(Events.ClientReady, async (c) => {
-    logger.info({ tag: c.user.tag, guilds: c.guilds.cache.size }, "Discord bot ready");
+    logger.info(
+      { tag: c.user.tag, guilds: c.guilds.cache.size },
+      "Discord bot ready",
+    );
     await registerSlashCommands();
   });
   client.on(Events.InteractionCreate, (i) => {
