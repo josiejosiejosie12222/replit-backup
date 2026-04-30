@@ -156,16 +156,16 @@ export default function Player() {
       <div className="space-y-6 max-w-4xl mx-auto">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Player</h1>
-          <p className="text-muted-foreground mt-2">Select a server to control the music bot.</p>
+          <p className="text-muted-foreground mt-2">Wähle einen Server, um den Musik-Bot zu steuern.</p>
         </div>
         <Card className="max-w-md bg-card">
           <CardHeader>
-            <CardTitle>Select Server</CardTitle>
+            <CardTitle>Server auswählen</CardTitle>
           </CardHeader>
           <CardContent>
             <Select value={selectedGuild} onValueChange={setSelectedGuild}>
               <SelectTrigger>
-                <SelectValue placeholder="Choose a server..." />
+                <SelectValue placeholder="Server wählen..." />
               </SelectTrigger>
               <SelectContent>
                 {guildsData?.guilds?.map(g => (
@@ -194,12 +194,12 @@ export default function Player() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Player</h1>
-          <p className="text-muted-foreground mt-2">Controlling bot in server.</p>
+          <p className="text-muted-foreground mt-2">Bot-Steuerung für diesen Server.</p>
         </div>
         <div className="flex items-center gap-4">
           <Select value={selectedGuild} onValueChange={setSelectedGuild}>
             <SelectTrigger className="w-[200px]">
-              <SelectValue placeholder="Change Server..." />
+              <SelectValue placeholder="Server wechseln..." />
             </SelectTrigger>
             <SelectContent>
               {guildsData?.guilds?.map(g => (
@@ -217,11 +217,11 @@ export default function Player() {
         <div className="space-y-6 md:col-span-1">
           <Card className="bg-card">
             <CardHeader>
-              <CardTitle>Voice Connection</CardTitle>
+              <CardTitle>Sprachverbindung</CardTitle>
               <CardDescription>
                 {isConnected 
-                  ? `Connected to ${botStatus?.channelName || 'voice'}` 
-                  : "Not connected to any voice channel"}
+                  ? `Verbunden mit ${botStatus?.channelName || 'Sprachkanal'}` 
+                  : "Mit keinem Sprachkanal verbunden"}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -229,23 +229,23 @@ export default function Player() {
                 <div className="space-y-2">
                   <Select value={selectedChannel} onValueChange={setSelectedChannel}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select voice channel..." />
+                      <SelectValue placeholder="Sprachkanal auswählen..." />
                     </SelectTrigger>
                     <SelectContent>
                       {channelsData?.channels?.map(c => (
                         <SelectItem key={c.id} value={c.id}>
-                          {c.name} ({c.memberCount} members)
+                          {c.name} ({c.memberCount} Mitglieder)
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <Button className="w-full" onClick={handleJoin} disabled={!selectedChannel || joinMut.isPending}>
-                    Join Channel
+                    Kanal beitreten
                   </Button>
                 </div>
               ) : (
                 <Button variant="destructive" className="w-full" onClick={handleLeave} disabled={leaveMut.isPending}>
-                  Leave Channel
+                  Kanal verlassen
                 </Button>
               )}
             </CardContent>
@@ -253,8 +253,8 @@ export default function Player() {
 
           <Card className="bg-card flex flex-col h-[400px]">
             <CardHeader className="pb-3">
-              <CardTitle>Queue</CardTitle>
-              <CardDescription>{botStatus?.queue?.length || 0} tracks in queue</CardDescription>
+              <CardTitle>Warteschlange</CardTitle>
+              <CardDescription>{botStatus?.queue?.length || 0} Tracks in der Warteschlange</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 p-0">
               <ScrollArea className="h-full px-6 pb-6">
@@ -278,7 +278,7 @@ export default function Player() {
                   ))}
                   {(!botStatus?.queue || botStatus.queue.length === 0) && (
                     <div className="text-center text-muted-foreground text-sm mt-4">
-                      Queue is empty
+                      Warteschlange ist leer
                     </div>
                   )}
                 </div>
@@ -303,10 +303,10 @@ export default function Player() {
                   {currentTrack ? (
                     <>
                       <h2 className="text-2xl font-bold line-clamp-2 leading-tight">{currentTrack.title}</h2>
-                      <p className="text-muted-foreground text-sm mt-1">{currentTrack.author || "Unknown Artist"}</p>
+                      <p className="text-muted-foreground text-sm mt-1">{currentTrack.author || "Unbekannter Künstler"}</p>
                     </>
                   ) : (
-                    <h2 className="text-2xl font-bold text-muted-foreground">Nothing Playing</h2>
+                    <h2 className="text-2xl font-bold text-muted-foreground">Nichts wird abgespielt</h2>
                   )}
                 </div>
               </div>
@@ -366,14 +366,14 @@ export default function Player() {
 
           <Card className="bg-card">
             <CardHeader className="pb-3">
-              <CardTitle>Queue Track</CardTitle>
-              <CardDescription>Type a song name for live suggestions, or paste a YouTube link.</CardDescription>
+              <CardTitle>Track hinzufügen</CardTitle>
+              <CardDescription>Tippe einen Songnamen für Live-Vorschläge oder füge einen YouTube-Link ein.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handlePlay} className="flex gap-3" ref={searchBoxRef}>
                 <div className="relative flex-1">
                   <Input
-                    placeholder="Search YouTube or paste a link..."
+                    placeholder="YouTube durchsuchen oder Link einfügen..."
                     value={searchQuery}
                     onChange={e => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
                     onFocus={() => setShowSuggestions(true)}
@@ -384,10 +384,10 @@ export default function Player() {
                   {showSuggestions && shouldSearch && (
                     <div className="absolute left-0 right-0 top-full mt-2 z-50 rounded-md border border-border bg-popover shadow-lg overflow-hidden">
                       {searchLoading && suggestions.length === 0 && (
-                        <div className="px-4 py-3 text-sm text-muted-foreground">Searching YouTube...</div>
+                        <div className="px-4 py-3 text-sm text-muted-foreground">YouTube wird durchsucht...</div>
                       )}
                       {!searchLoading && suggestions.length === 0 && (
-                        <div className="px-4 py-3 text-sm text-muted-foreground">No results.</div>
+                        <div className="px-4 py-3 text-sm text-muted-foreground">Keine Ergebnisse.</div>
                       )}
                       {suggestions.length > 0 && (
                         <ul className="max-h-80 overflow-y-auto">
@@ -409,7 +409,7 @@ export default function Player() {
                                 <div className="flex-1 min-w-0">
                                   <div className="text-sm font-medium truncate">{s.title}</div>
                                   <div className="text-xs text-muted-foreground truncate">
-                                    {s.author ?? "Unknown"}
+                                    {s.author ?? "Unbekannt"}
                                     {s.durationSec > 0 ? ` · ${formatTime(s.durationSec)}` : ""}
                                   </div>
                                 </div>
@@ -423,7 +423,7 @@ export default function Player() {
                 </div>
                 <Button type="submit" disabled={!isConnected || !searchQuery.trim() || playMut.isPending} className="gap-2">
                   <Search className="h-4 w-4" />
-                  Play
+                  Abspielen
                 </Button>
               </form>
             </CardContent>

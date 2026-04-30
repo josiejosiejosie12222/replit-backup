@@ -53,7 +53,7 @@ router.get("/auth/discord/callback", async (req, res): Promise<void> => {
     await upsertUserFromDiscord(me, tokens);
     const sid = await createSession(me.id);
     setSessionCookie(res, sid);
-    res.redirect("/");
+    res.redirect("/?fresh_login=1");
   } catch (err) {
     req.log.error({ err }, "OAuth callback failed");
     res.status(500).send("Login failed. Check server logs.");

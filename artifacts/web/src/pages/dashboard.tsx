@@ -13,14 +13,14 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Welcome, {auth?.user?.username}!</h1>
-        <p className="text-muted-foreground mt-2">Here's what's happening with RallyBot across all servers.</p>
+        <h1 className="text-3xl font-bold tracking-tight">Willkommen, {auth?.user?.username}!</h1>
+        <p className="text-muted-foreground mt-2">Hier siehst du, was auf allen verbundenen Servern passiert.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Servers</CardTitle>
+            <CardTitle className="text-sm font-medium">Server insgesamt</CardTitle>
             <div className="p-2 bg-blue-500/10 rounded-full">
               <Server className="h-4 w-4 text-blue-500" />
             </div>
@@ -32,7 +32,7 @@ export default function Dashboard() {
         
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Voice Connections</CardTitle>
+            <CardTitle className="text-sm font-medium">Aktive Sprachverbindungen</CardTitle>
             <div className="p-2 bg-green-500/10 rounded-full">
               <Activity className="h-4 w-4 text-green-500" />
             </div>
@@ -44,7 +44,7 @@ export default function Dashboard() {
 
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Songs Played</CardTitle>
+            <CardTitle className="text-sm font-medium">Abgespielte Songs</CardTitle>
             <div className="p-2 bg-orange-500/10 rounded-full">
               <Music className="h-4 w-4 text-orange-500" />
             </div>
@@ -56,7 +56,7 @@ export default function Dashboard() {
 
         <Card className="bg-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Listening Hours</CardTitle>
+            <CardTitle className="text-sm font-medium">Hörstunden</CardTitle>
             <div className="p-2 bg-purple-500/10 rounded-full">
               <Clock className="h-4 w-4 text-purple-500" />
             </div>
@@ -70,8 +70,8 @@ export default function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="bg-card">
           <CardHeader>
-            <CardTitle>Playback History</CardTitle>
-            <CardDescription>Songs played over the last 7 days</CardDescription>
+            <CardTitle>Wiedergabeverlauf</CardTitle>
+            <CardDescription>Abgespielte Songs der letzten 7 Tage</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[300px]">
@@ -93,8 +93,8 @@ export default function Dashboard() {
 
         <Card className="bg-card">
           <CardHeader>
-            <CardTitle>Top Servers</CardTitle>
-            <CardDescription>Servers with the most play requests</CardDescription>
+            <CardTitle>Top-Server</CardTitle>
+            <CardDescription>Server mit den meisten Wiedergabeanfragen</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[300px]">
@@ -117,8 +117,8 @@ export default function Dashboard() {
 
       <Card className="bg-card">
         <CardHeader>
-          <CardTitle>Top Tracks</CardTitle>
-          <CardDescription>Most frequently requested songs</CardDescription>
+          <CardTitle>Top-Tracks</CardTitle>
+          <CardDescription>Am häufigsten angefragte Songs</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
@@ -137,13 +137,13 @@ export default function Dashboard() {
                 </div>
                 <div className="text-sm text-muted-foreground whitespace-nowrap flex items-center gap-1">
                   <PlayCircle className="w-4 h-4" />
-                  {track.playCount} plays
+                  {track.playCount} Wiedergaben
                 </div>
               </div>
             ))}
             {(!topTracks?.tracks || topTracks.tracks.length === 0) && (
               <div className="text-center py-6 text-muted-foreground">
-                No tracks played yet.
+                Noch keine Tracks abgespielt.
               </div>
             )}
           </div>

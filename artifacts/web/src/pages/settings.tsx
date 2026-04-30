@@ -19,14 +19,14 @@ export default function Settings() {
   return (
     <div className="max-w-2xl mx-auto space-y-8">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground mt-2">Manage your account preferences.</p>
+        <h1 className="text-3xl font-bold tracking-tight">Einstellungen</h1>
+        <p className="text-muted-foreground mt-2">Verwalte deine Kontoeinstellungen.</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Discord Profile</CardTitle>
-          <CardDescription>Your connected Discord account</CardDescription>
+          <CardTitle>Discord-Profil</CardTitle>
+          <CardDescription>Dein verbundenes Discord-Konto</CardDescription>
         </CardHeader>
         <CardContent className="flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -41,7 +41,7 @@ export default function Settings() {
           </div>
           <Button variant="destructive" onClick={handleLogout} disabled={logoutMutation.isPending} className="gap-2">
             <LogOut className="w-4 h-4" />
-            Logout
+            Abmelden
           </Button>
         </CardContent>
       </Card>

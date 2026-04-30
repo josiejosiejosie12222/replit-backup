@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useGetCurrentUser } from "@workspace/api-client-react";
-import { LayoutDashboard, Music, Terminal, Activity, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Music, Terminal, Activity, Settings, MessageSquare } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Sidebar,
@@ -29,7 +29,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }, [isLoading, auth, location, setLocation]);
 
   if (isLoading || (!auth?.authenticated && location !== "/login")) {
-    return <div className="min-h-screen bg-background flex items-center justify-center">Loading...</div>;
+    return <div className="min-h-screen bg-background flex items-center justify-center">Wird geladen...</div>;
   }
 
   const isActive = (path: string) => location === path;
@@ -40,14 +40,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <SidebarHeader className="p-6">
           <div className="flex items-center gap-2">
             <div className="bg-primary rounded-md p-1.5">
-              <Music className="w-5 h-5 text-primary-foreground" />
+              <MessageSquare className="w-5 h-5 text-primary-foreground" />
             </div>
-            <span className="font-bold text-lg tracking-tight">RallyBot</span>
+            <span className="font-bold text-lg tracking-tight">Discord Web Interface</span>
           </div>
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
-            <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground tracking-wider mb-2">MAIN</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground tracking-wider mb-2">HAUPTMENÜ</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
@@ -70,7 +70,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   <SidebarMenuButton asChild isActive={isActive("/commands")}>
                     <Link href="/commands" className="flex items-center gap-3">
                       <Terminal className="w-4 h-4" />
-                      <span>Commands</span>
+                      <span>Befehle</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -79,14 +79,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </SidebarGroup>
 
           <SidebarGroup className="mt-6">
-            <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground tracking-wider mb-2">MISC</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground tracking-wider mb-2">SONSTIGES</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={isActive("/logs")}>
                     <Link href="/logs" className="flex items-center gap-3">
                       <Activity className="w-4 h-4" />
-                      <span>Logs</span>
+                      <span>Protokolle</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -94,7 +94,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   <SidebarMenuButton asChild isActive={isActive("/settings")}>
                     <Link href="/settings" className="flex items-center gap-3">
                       <Settings className="w-4 h-4" />
-                      <span>Settings</span>
+                      <span>Einstellungen</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -118,9 +118,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <SidebarInset className="bg-background">
         <header className="h-16 flex items-center justify-between px-6 border-b border-border/50 sticky top-0 bg-background/95 backdrop-blur z-10">
           <div className="flex items-center text-sm text-muted-foreground">
-            <span>Home</span>
+            <span>Start</span>
             <span className="mx-2">&gt;</span>
-            <span className="text-foreground capitalize">{location.slice(1) || "Dashboard"}</span>
+            <span className="text-foreground capitalize">{
+              {
+                "/": "Dashboard",
+                "/dashboard": "Dashboard",
+                "/player": "Player",
+                "/commands": "Befehle",
+                "/logs": "Protokolle",
+                "/settings": "Einstellungen",
+              }[location] ?? "Dashboard"
+            }</span>
           </div>
           <div className="flex items-center gap-4">
             {/* Top right stuff if needed */}

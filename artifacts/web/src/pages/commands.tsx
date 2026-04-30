@@ -8,8 +8,8 @@ export default function Commands() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Commands</h1>
-        <p className="text-muted-foreground mt-2">Available slash commands for RallyBot.</p>
+        <h1 className="text-3xl font-bold tracking-tight">Befehle</h1>
+        <p className="text-muted-foreground mt-2">Verfügbare Slash-Befehle für den Discord-Bot.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -34,7 +34,7 @@ export default function Commands() {
 
         {(!data?.commands || data.commands.length === 0) && (
           <div className="col-span-2 text-center py-12 text-muted-foreground border rounded-lg border-dashed">
-            No commands available.
+            Keine Befehle verfügbar.
           </div>
         )}
       </div>
