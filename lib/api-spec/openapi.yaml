@@ -257,6 +257,34 @@ paths:
               schema:
                 $ref: "#/components/schemas/SimpleOk"
 
+  /bot/search:
+    get:
+      operationId: searchTracks
+      tags: [bot]
+      summary: Search YouTube and return suggestion results
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 15
+            default: 8
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackSuggestions"
+
   /bot/volume:
     post:
       operationId: botSetVolume
@@ -459,6 +487,32 @@ components:
           items:
             $ref: "#/components/schemas/VoiceChannel"
       required: [channels]
+
+    SearchSuggestion:
+      type: object
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+        thumbnail:
+          type: string
+          nullable: true
+        durationSec:
+          type: integer
+        author:
+          type: string
+          nullable: true
+      required: [title, url, durationSec]
+
+    TrackSuggestions:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchSuggestion"
+      required: [results]
 
     Track:
       type: object

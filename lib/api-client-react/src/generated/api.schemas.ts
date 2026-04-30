@@ -47,6 +47,18 @@ export interface VoiceChannelList {
   channels: VoiceChannel[];
 }
 
+export interface SearchSuggestion {
+  title: string;
+  url: string;
+  thumbnail?: string | null;
+  durationSec: number;
+  author?: string | null;
+}
+
+export interface TrackSuggestions {
+  results: SearchSuggestion[];
+}
+
 export interface Track {
   id: string;
   title: string;
@@ -168,6 +180,18 @@ export interface Command {
 export interface CommandList {
   commands: Command[];
 }
+
+export type SearchTracksParams = {
+  /**
+   * @minLength 1
+   */
+  q: string;
+  /**
+   * @minimum 1
+   * @maximum 15
+   */
+  limit?: number;
+};
 
 export type GetPlaybackHistoryParams = {
   days?: number;

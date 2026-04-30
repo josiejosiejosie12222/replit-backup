@@ -11,6 +11,7 @@ import {
   botSkip,
   botStop,
   getBotStatus,
+  searchYouTube,
   COMMAND_LIST,
 } from "../lib/discordBot";
 
@@ -172,6 +173,25 @@ router.post("/bot/volume", (req: AuthedRequest, res): void => {
     return;
   }
   res.json({ ok: botSetVolume(guildId, volume) });
+});
+
+router.get("/bot/search", async (req: AuthedRequest, res): Promise<void> => {
+  if (!req.sessionUser) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+  const q = typeof req.query["q"] === "string" ? req.query["q"] : "";
+  if (!q.trim()) {
+    res.json({ results: [] });
+    return;
+  }
+  const limitRaw = req.query["limit"];
+  const limit = Math.min(
+    15,
+    Math.max(1, parseInt(typeof limitRaw === "string" ? limitRaw : "8", 10) || 8),
+  );
+  const results = await searchYouTube(q, limit);
+  res.json({ results });
 });
 
 router.get("/commands", (_req, res): void => {

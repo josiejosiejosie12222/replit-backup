@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { 
   useListGuilds, 
   useListVoiceChannels, 
@@ -12,6 +12,7 @@ import {
   useBotStop, 
   useBotRemoveQueueItem, 
   useBotSetVolume,
+  useSearchTracks,
   getGetBotStatusQueryKey
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -33,7 +34,33 @@ export default function Player() {
   const [selectedGuild, setSelectedGuild] = useState<string>("");
   const [selectedChannel, setSelectedChannel] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [localVolume, setLocalVolume] = useState<number>(100);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const isUrl = /^https?:\/\//i.test(searchQuery.trim());
+  const shouldSearch = debouncedQuery.length >= 2 && !isUrl;
+  const { data: searchData, isFetching: searchLoading } = useSearchTracks(
+    { q: shouldSearch ? debouncedQuery : "", limit: 8 },
+    { query: { enabled: shouldSearch } },
+  );
+  const suggestions = shouldSearch ? searchData?.results ?? [] : [];
+
+  useEffect(() => {
+    function onClickOutside(e: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+      }
+    }
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, []);
 
   const queryClient = useQueryClient();
 
@@ -84,9 +111,23 @@ export default function Player() {
   const handlePlay = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedGuild || !searchQuery.trim()) return;
+    setShowSuggestions(false);
     playMut.mutate({ data: { guildId: selectedGuild, query: searchQuery } }, {
       onSuccess: () => {
         setSearchQuery("");
+        setDebouncedQuery("");
+        queryClient.invalidateQueries({ queryKey: getGetBotStatusQueryKey(selectedGuild) });
+      }
+    });
+  };
+
+  const playSuggestion = (url: string) => {
+    if (!selectedGuild) return;
+    setShowSuggestions(false);
+    playMut.mutate({ data: { guildId: selectedGuild, query: url } }, {
+      onSuccess: () => {
+        setSearchQuery("");
+        setDebouncedQuery("");
         queryClient.invalidateQueries({ queryKey: getGetBotStatusQueryKey(selectedGuild) });
       }
     });
@@ -326,19 +367,63 @@ export default function Player() {
           <Card className="bg-card">
             <CardHeader className="pb-3">
               <CardTitle>Queue Track</CardTitle>
+              <CardDescription>Type a song name for live suggestions, or paste a YouTube link.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handlePlay} className="flex gap-3">
-                <Input 
-                  placeholder="Paste a YouTube URL or search..." 
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  className="flex-1"
-                  disabled={!isConnected}
-                />
+              <form onSubmit={handlePlay} className="flex gap-3" ref={searchBoxRef}>
+                <div className="relative flex-1">
+                  <Input
+                    placeholder="Search YouTube or paste a link..."
+                    value={searchQuery}
+                    onChange={e => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
+                    onFocus={() => setShowSuggestions(true)}
+                    className="w-full"
+                    disabled={!isConnected}
+                    autoComplete="off"
+                  />
+                  {showSuggestions && shouldSearch && (
+                    <div className="absolute left-0 right-0 top-full mt-2 z-50 rounded-md border border-border bg-popover shadow-lg overflow-hidden">
+                      {searchLoading && suggestions.length === 0 && (
+                        <div className="px-4 py-3 text-sm text-muted-foreground">Searching YouTube...</div>
+                      )}
+                      {!searchLoading && suggestions.length === 0 && (
+                        <div className="px-4 py-3 text-sm text-muted-foreground">No results.</div>
+                      )}
+                      {suggestions.length > 0 && (
+                        <ul className="max-h-80 overflow-y-auto">
+                          {suggestions.map((s) => (
+                            <li key={s.url}>
+                              <button
+                                type="button"
+                                onClick={() => playSuggestion(s.url)}
+                                disabled={!isConnected || playMut.isPending}
+                                className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-accent/40 transition-colors disabled:opacity-50"
+                              >
+                                <div className="w-16 h-10 rounded bg-muted flex-shrink-0 overflow-hidden flex items-center justify-center">
+                                  {s.thumbnail ? (
+                                    <img src={s.thumbnail} alt="" className="w-full h-full object-cover" />
+                                  ) : (
+                                    <Music className="h-4 w-4 text-muted-foreground" />
+                                  )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-sm font-medium truncate">{s.title}</div>
+                                  <div className="text-xs text-muted-foreground truncate">
+                                    {s.author ?? "Unknown"}
+                                    {s.durationSec > 0 ? ` · ${formatTime(s.durationSec)}` : ""}
+                                  </div>
+                                </div>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <Button type="submit" disabled={!isConnected || !searchQuery.trim() || playMut.isPending} className="gap-2">
                   <Search className="h-4 w-4" />
-                  Search & Play
+                  Play
                 </Button>
               </form>
             </CardContent>

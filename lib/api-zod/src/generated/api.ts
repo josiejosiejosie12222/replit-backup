@@ -207,6 +207,34 @@ export const BotRemoveQueueItemResponse = zod.object({
 });
 
 /**
+ * @summary Search YouTube and return suggestion results
+ */
+
+export const searchTracksQueryLimitDefault = 8;
+export const searchTracksQueryLimitMax = 15;
+
+export const SearchTracksQueryParams = zod.object({
+  q: zod.coerce.string().min(1),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(searchTracksQueryLimitMax)
+    .default(searchTracksQueryLimitDefault),
+});
+
+export const SearchTracksResponse = zod.object({
+  results: zod.array(
+    zod.object({
+      title: zod.string(),
+      url: zod.string(),
+      thumbnail: zod.string().nullish(),
+      durationSec: zod.number(),
+      author: zod.string().nullish(),
+    }),
+  ),
+});
+
+/**
  * @summary Set playback volume
  */
 export const botSetVolumeBodyVolumeMin = 0;

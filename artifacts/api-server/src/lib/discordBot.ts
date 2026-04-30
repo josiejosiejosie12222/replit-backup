@@ -183,6 +183,48 @@ function isYouTubeUrl(s: string): boolean {
   return /(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/shorts)/i.test(s);
 }
 
+export type SearchSuggestion = {
+  title: string;
+  url: string;
+  thumbnail: string | null;
+  durationSec: number;
+  author: string | null;
+};
+
+export async function searchYouTube(
+  query: string,
+  limit: number,
+): Promise<SearchSuggestion[]> {
+  const q = query.trim();
+  if (!q) return [];
+  try {
+    const res = await ytsr(q, { limit, type: "video", safeSearch: false });
+    const out: SearchSuggestion[] = [];
+    for (const item of res.items) {
+      if (item.type !== "video") continue;
+      out.push({
+        title: item.name,
+        url: item.url,
+        thumbnail: item.thumbnail ?? null,
+        durationSec: typeof item.duration === "string" ? parseDurationStr(item.duration) : 0,
+        author: item.author?.name ?? null,
+      });
+    }
+    return out;
+  } catch (err) {
+    logger.error({ err, query }, "ytsr search failed");
+    return [];
+  }
+}
+
+function parseDurationStr(s: string): number {
+  const parts = s.split(":").map((p) => parseInt(p, 10));
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  let total = 0;
+  for (const n of parts) total = total * 60 + n;
+  return total;
+}
+
 export async function resolveTrack(
   query: string,
   requestedBy: string | null,

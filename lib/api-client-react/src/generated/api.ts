@@ -32,10 +32,12 @@ import type {
   PlayResult,
   PlaybackHistory,
   RemoveQueueBody,
+  SearchTracksParams,
   SimpleOk,
   StatsSummary,
   TopGuilds,
   TopTracks,
+  TrackSuggestions,
   VoiceChannelList,
   VolumeBody,
 } from "./api.schemas";
@@ -1213,6 +1215,100 @@ export const useBotRemoveQueueItem = <
 > => {
   return useMutation(getBotRemoveQueueItemMutationOptions(options));
 };
+
+/**
+ * @summary Search YouTube and return suggestion results
+ */
+export const getSearchTracksUrl = (params: SearchTracksParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/bot/search?${stringifiedParams}`
+    : `/api/bot/search`;
+};
+
+export const searchTracks = async (
+  params: SearchTracksParams,
+  options?: RequestInit,
+): Promise<TrackSuggestions> => {
+  return customFetch<TrackSuggestions>(getSearchTracksUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getSearchTracksQueryKey = (params?: SearchTracksParams) => {
+  return [`/api/bot/search`, ...(params ? [params] : [])] as const;
+};
+
+export const getSearchTracksQueryOptions = <
+  TData = Awaited<ReturnType<typeof searchTracks>>,
+  TError = ErrorType<unknown>,
+>(
+  params: SearchTracksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof searchTracks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getSearchTracksQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof searchTracks>>> = ({
+    signal,
+  }) => searchTracks(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof searchTracks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type SearchTracksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof searchTracks>>
+>;
+export type SearchTracksQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Search YouTube and return suggestion results
+ */
+
+export function useSearchTracks<
+  TData = Awaited<ReturnType<typeof searchTracks>>,
+  TError = ErrorType<unknown>,
+>(
+  params: SearchTracksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof searchTracks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getSearchTracksQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Set playback volume
