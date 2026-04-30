@@ -1,0 +1,671 @@
+import {
+  Client,
+  GatewayIntentBits,
+  Events,
+  REST,
+  Routes,
+  SlashCommandBuilder,
+  ChannelType,
+  type VoiceBasedChannel,
+  type Interaction,
+  type Guild,
+} from "discord.js";
+import {
+  joinVoiceChannel,
+  createAudioPlayer,
+  createAudioResource,
+  AudioPlayerStatus,
+  VoiceConnectionStatus,
+  entersState,
+  StreamType,
+  NoSubscriberBehavior,
+  getVoiceConnection,
+  type VoiceConnection,
+  type AudioPlayer,
+  type AudioResource,
+} from "@discordjs/voice";
+import ytdl from "@distube/ytdl-core";
+import ytsr from "@distube/ytsr";
+import { db, logsTable, playbackEventsTable } from "@workspace/db";
+import { logger } from "./logger";
+import { randomUUID } from "node:crypto";
+
+export type Track = {
+  id: string;
+  title: string;
+  url: string;
+  thumbnail: string | null;
+  durationSec: number;
+  author: string | null;
+  requestedBy: string | null;
+};
+
+type GuildState = {
+  guildId: string;
+  player: AudioPlayer;
+  connection: VoiceConnection | null;
+  channelId: string | null;
+  queue: Track[];
+  current: Track | null;
+  paused: boolean;
+  volume: number;
+  startedAt: number | null;
+  pausedAccumMs: number;
+  pausedAt: number | null;
+  resource: AudioResource | null;
+};
+
+const states = new Map<string, GuildState>();
+const BOT_TOKEN = process.env["DISCORD_BOT_TOKEN"] ?? "";
+const CLIENT_ID = "1499097709943066715";
+
+let client: Client | null = null;
+
+export function getDiscordClient(): Client | null {
+  return client;
+}
+
+function getOrCreateState(guildId: string): GuildState {
+  let s = states.get(guildId);
+  if (s) return s;
+  const player = createAudioPlayer({
+    behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
+  });
+  s = {
+    guildId,
+    player,
+    connection: null,
+    channelId: null,
+    queue: [],
+    current: null,
+    paused: false,
+    volume: 100,
+    startedAt: null,
+    pausedAccumMs: 0,
+    pausedAt: null,
+    resource: null,
+  };
+  player.on(AudioPlayerStatus.Idle, () => {
+    void onTrackEnd(s!);
+  });
+  player.on("error", (err) => {
+    logger.error({ err, guildId }, "Audio player error");
+    void onTrackEnd(s!);
+  });
+  states.set(guildId, s);
+  return s;
+}
+
+async function onTrackEnd(s: GuildState): Promise<void> {
+  const finished = s.current;
+  s.current = null;
+  s.startedAt = null;
+  s.pausedAccumMs = 0;
+  s.pausedAt = null;
+  s.resource = null;
+  if (finished && client) {
+    try {
+      const guild = client.guilds.cache.get(s.guildId);
+      await db.insert(playbackEventsTable).values({
+        guildId: s.guildId,
+        guildName: guild?.name ?? null,
+        userId: null,
+        username: finished.requestedBy,
+        trackTitle: finished.title,
+        trackUrl: finished.url,
+        trackThumbnail: finished.thumbnail,
+        durationSec: finished.durationSec,
+      });
+    } catch (err) {
+      logger.error({ err }, "Failed to log playback event");
+    }
+  }
+  if (s.queue.length > 0) {
+    const next = s.queue.shift()!;
+    await playTrack(s, next);
+  }
+}
+
+async function playTrack(s: GuildState, track: Track): Promise<void> {
+  try {
+    const stream = ytdl(track.url, {
+      filter: "audioonly",
+      quality: "highestaudio",
+      highWaterMark: 1 << 25,
+    });
+    const resource = createAudioResource(stream, {
+      inputType: StreamType.Arbitrary,
+      inlineVolume: true,
+    });
+    if (resource.volume) {
+      resource.volume.setVolume(s.volume / 100);
+    }
+    s.resource = resource;
+    s.current = track;
+    s.startedAt = Date.now();
+    s.paused = false;
+    s.pausedAccumMs = 0;
+    s.pausedAt = null;
+    s.player.play(resource);
+  } catch (err) {
+    logger.error({ err, track }, "Failed to play track");
+    s.current = null;
+    if (s.queue.length > 0) {
+      const next = s.queue.shift()!;
+      await playTrack(s, next);
+    }
+  }
+}
+
+async function logAction(opts: {
+  guildId?: string | null;
+  guildName?: string | null;
+  userId?: string | null;
+  username?: string | null;
+  action: string;
+  detail?: string | null;
+}): Promise<void> {
+  try {
+    await db.insert(logsTable).values({
+      guildId: opts.guildId ?? null,
+      guildName: opts.guildName ?? null,
+      userId: opts.userId ?? null,
+      username: opts.username ?? null,
+      action: opts.action,
+      detail: opts.detail ?? null,
+    });
+  } catch (err) {
+    logger.error({ err }, "Failed to write log entry");
+  }
+}
+
+function isYouTubeUrl(s: string): boolean {
+  return /(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/shorts)/i.test(s);
+}
+
+export async function resolveTrack(
+  query: string,
+  requestedBy: string | null,
+): Promise<Track | null> {
+  let videoUrl = query.trim();
+  if (!isYouTubeUrl(videoUrl)) {
+    try {
+      const search = await ytsr(videoUrl, { limit: 1, type: "video" });
+      const first = search.items[0];
+      if (!first || first.type !== "video") return null;
+      videoUrl = first.url;
+    } catch (err) {
+      logger.error({ err, query }, "ytsr search failed");
+      return null;
+    }
+  }
+  try {
+    const info = await ytdl.getInfo(videoUrl);
+    const v = info.videoDetails;
+    const thumb = v.thumbnails?.[v.thumbnails.length - 1]?.url ?? null;
+    return {
+      id: randomUUID(),
+      title: v.title,
+      url: v.video_url,
+      thumbnail: thumb,
+      durationSec: parseInt(v.lengthSeconds ?? "0", 10) || 0,
+      author: v.author?.name ?? null,
+      requestedBy,
+    };
+  } catch (err) {
+    logger.error({ err, videoUrl }, "ytdl.getInfo failed");
+    return null;
+  }
+}
+
+export async function botJoinChannel(
+  guildId: string,
+  channelId: string,
+  username?: string | null,
+  userId?: string | null,
+): Promise<{ ok: boolean; message: string }> {
+  if (!client) return { ok: false, message: "Bot is not online" };
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return { ok: false, message: "Bot is not in this server" };
+  const channel = guild.channels.cache.get(channelId);
+  if (!channel || !channel.isVoiceBased()) {
+    return { ok: false, message: "Voice channel not found" };
+  }
+  const s = getOrCreateState(guildId);
+  const connection = joinVoiceChannel({
+    channelId,
+    guildId,
+    adapterCreator: guild.voiceAdapterCreator,
+    selfDeaf: true,
+  });
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+  } catch (err) {
+    logger.error({ err }, "Voice connection did not become ready");
+    connection.destroy();
+    return { ok: false, message: "Could not connect to voice channel" };
+  }
+  connection.subscribe(s.player);
+  s.connection = connection;
+  s.channelId = channelId;
+  await logAction({
+    guildId,
+    guildName: guild.name,
+    userId: userId ?? null,
+    username: username ?? null,
+    action: "join",
+    detail: `#${channel.name}`,
+  });
+  return { ok: true, message: `Joined ${channel.name}` };
+}
+
+export async function botLeave(
+  guildId: string,
+  username?: string | null,
+  userId?: string | null,
+): Promise<{ ok: boolean; message: string }> {
+  const s = states.get(guildId);
+  const conn = getVoiceConnection(guildId);
+  if (conn) conn.destroy();
+  if (s) {
+    s.queue = [];
+    s.current = null;
+    s.startedAt = null;
+    s.connection = null;
+    s.channelId = null;
+    s.player.stop(true);
+  }
+  if (client) {
+    const guild = client.guilds.cache.get(guildId);
+    await logAction({
+      guildId,
+      guildName: guild?.name ?? null,
+      userId: userId ?? null,
+      username: username ?? null,
+      action: "leave",
+    });
+  }
+  return { ok: true, message: "Left voice channel" };
+}
+
+export async function botPlay(
+  guildId: string,
+  query: string,
+  requestedBy: string | null,
+  userId?: string | null,
+  fallbackChannelId?: string | null,
+): Promise<{
+  ok: boolean;
+  message: string;
+  track: Track | null;
+  queuePosition: number;
+}> {
+  if (!client) {
+    return { ok: false, message: "Bot is not online", track: null, queuePosition: 0 };
+  }
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) {
+    return { ok: false, message: "Bot is not in this server", track: null, queuePosition: 0 };
+  }
+  const s = getOrCreateState(guildId);
+  if (!s.connection) {
+    if (fallbackChannelId) {
+      const j = await botJoinChannel(guildId, fallbackChannelId, requestedBy, userId);
+      if (!j.ok) return { ok: false, message: j.message, track: null, queuePosition: 0 };
+    } else {
+      return {
+        ok: false,
+        message: "Bot is not in a voice channel — join one first",
+        track: null,
+        queuePosition: 0,
+      };
+    }
+  }
+  const track = await resolveTrack(query, requestedBy);
+  if (!track) {
+    return { ok: false, message: "Could not find that track", track: null, queuePosition: 0 };
+  }
+  await logAction({
+    guildId,
+    guildName: guild.name,
+    userId: userId ?? null,
+    username: requestedBy,
+    action: "play",
+    detail: track.title,
+  });
+  if (!s.current) {
+    await playTrack(s, track);
+    return { ok: true, message: `Now playing ${track.title}`, track, queuePosition: 0 };
+  }
+  s.queue.push(track);
+  return {
+    ok: true,
+    message: `Queued ${track.title}`,
+    track,
+    queuePosition: s.queue.length,
+  };
+}
+
+export function botPause(guildId: string): boolean {
+  const s = states.get(guildId);
+  if (!s || !s.current) return false;
+  if (s.player.pause(true)) {
+    s.paused = true;
+    s.pausedAt = Date.now();
+    return true;
+  }
+  return false;
+}
+
+export function botResume(guildId: string): boolean {
+  const s = states.get(guildId);
+  if (!s || !s.current) return false;
+  if (s.player.unpause()) {
+    if (s.pausedAt) {
+      s.pausedAccumMs += Date.now() - s.pausedAt;
+      s.pausedAt = null;
+    }
+    s.paused = false;
+    return true;
+  }
+  return false;
+}
+
+export function botSkip(guildId: string): boolean {
+  const s = states.get(guildId);
+  if (!s) return false;
+  s.player.stop(true);
+  return true;
+}
+
+export function botStop(guildId: string): boolean {
+  const s = states.get(guildId);
+  if (!s) return false;
+  s.queue = [];
+  s.player.stop(true);
+  return true;
+}
+
+export function botRemoveQueueItem(guildId: string, trackId: string): boolean {
+  const s = states.get(guildId);
+  if (!s) return false;
+  const idx = s.queue.findIndex((t) => t.id === trackId);
+  if (idx === -1) return false;
+  s.queue.splice(idx, 1);
+  return true;
+}
+
+export function botSetVolume(guildId: string, volume: number): boolean {
+  const s = states.get(guildId);
+  if (!s) return false;
+  s.volume = Math.max(0, Math.min(200, volume));
+  if (s.resource?.volume) {
+    s.resource.volume.setVolume(s.volume / 100);
+  }
+  return true;
+}
+
+export function getBotStatus(guildId: string): {
+  guildId: string;
+  connected: boolean;
+  channelId: string | null;
+  channelName: string | null;
+  playing: boolean;
+  paused: boolean;
+  volume: number;
+  currentTrack: Track | null;
+  positionSec: number;
+  queue: Track[];
+} {
+  const s = states.get(guildId);
+  if (!s) {
+    return {
+      guildId,
+      connected: false,
+      channelId: null,
+      channelName: null,
+      playing: false,
+      paused: false,
+      volume: 100,
+      currentTrack: null,
+      positionSec: 0,
+      queue: [],
+    };
+  }
+  let channelName: string | null = null;
+  if (s.channelId && client) {
+    const guild = client.guilds.cache.get(guildId);
+    const ch = guild?.channels.cache.get(s.channelId);
+    channelName = ch?.name ?? null;
+  }
+  let positionSec = 0;
+  if (s.current && s.startedAt) {
+    const now = s.paused && s.pausedAt ? s.pausedAt : Date.now();
+    positionSec = Math.floor((now - s.startedAt - s.pausedAccumMs) / 1000);
+    if (positionSec < 0) positionSec = 0;
+  }
+  return {
+    guildId,
+    connected: s.connection !== null,
+    channelId: s.channelId,
+    channelName,
+    playing: s.current !== null && !s.paused,
+    paused: s.paused,
+    volume: s.volume,
+    currentTrack: s.current,
+    positionSec,
+    queue: [...s.queue],
+  };
+}
+
+export function getActiveVoiceConnectionCount(): number {
+  let n = 0;
+  for (const s of states.values()) {
+    if (s.connection) n++;
+  }
+  return n;
+}
+
+export function getCurrentlyPlayingCount(): number {
+  let n = 0;
+  for (const s of states.values()) {
+    if (s.current && !s.paused) n++;
+  }
+  return n;
+}
+
+export function listGuildVoiceChannels(guildId: string): VoiceBasedChannel[] {
+  if (!client) return [];
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return [];
+  const out: VoiceBasedChannel[] = [];
+  for (const ch of guild.channels.cache.values()) {
+    if (ch.type === ChannelType.GuildVoice) {
+      out.push(ch as VoiceBasedChannel);
+    }
+  }
+  return out;
+}
+
+export function getBotGuilds(): Guild[] {
+  if (!client) return [];
+  return Array.from(client.guilds.cache.values());
+}
+
+const SLASH_COMMANDS = [
+  new SlashCommandBuilder()
+    .setName("join")
+    .setDescription("Join your current voice channel"),
+  new SlashCommandBuilder()
+    .setName("leave")
+    .setDescription("Leave the voice channel"),
+  new SlashCommandBuilder()
+    .setName("play")
+    .setDescription("Play a YouTube link or search term")
+    .addStringOption((o) =>
+      o.setName("query").setDescription("YouTube URL or search").setRequired(true),
+    ),
+  new SlashCommandBuilder().setName("pause").setDescription("Pause playback"),
+  new SlashCommandBuilder().setName("resume").setDescription("Resume playback"),
+  new SlashCommandBuilder().setName("skip").setDescription("Skip current track"),
+  new SlashCommandBuilder()
+    .setName("stop")
+    .setDescription("Stop and clear the queue"),
+  new SlashCommandBuilder()
+    .setName("queue")
+    .setDescription("Show the current queue"),
+];
+
+export const COMMAND_LIST = [
+  { name: "join", description: "Join your current voice channel", usage: "/join" },
+  { name: "leave", description: "Leave the voice channel", usage: "/leave" },
+  { name: "play", description: "Play a YouTube link or search term", usage: "/play <query>" },
+  { name: "pause", description: "Pause the current track", usage: "/pause" },
+  { name: "resume", description: "Resume the current track", usage: "/resume" },
+  { name: "skip", description: "Skip to the next track", usage: "/skip" },
+  { name: "stop", description: "Stop playback and clear the queue", usage: "/stop" },
+  { name: "queue", description: "Show the current queue", usage: "/queue" },
+];
+
+async function registerSlashCommands(): Promise<void> {
+  const rest = new REST({ version: "10" }).setToken(BOT_TOKEN);
+  try {
+    await rest.put(Routes.applicationCommands(CLIENT_ID), {
+      body: SLASH_COMMANDS.map((c) => c.toJSON()),
+    });
+    logger.info({ count: SLASH_COMMANDS.length }, "Slash commands registered");
+  } catch (err) {
+    logger.error({ err }, "Failed to register slash commands");
+  }
+}
+
+async function handleInteraction(interaction: Interaction): Promise<void> {
+  if (!interaction.isChatInputCommand()) return;
+  if (!interaction.guildId || !interaction.guild) {
+    await interaction.reply({
+      content: "Commands only work in a server.",
+      ephemeral: true,
+    });
+    return;
+  }
+  const guildId = interaction.guildId;
+  const userTag = interaction.user.username;
+  const userId = interaction.user.id;
+  switch (interaction.commandName) {
+    case "join": {
+      const member = await interaction.guild.members.fetch(userId);
+      const ch = member.voice.channel;
+      if (!ch) {
+        await interaction.reply({
+          content: "Join a voice channel first.",
+          ephemeral: true,
+        });
+        return;
+      }
+      await interaction.deferReply();
+      const r = await botJoinChannel(guildId, ch.id, userTag, userId);
+      await interaction.editReply(r.message);
+      return;
+    }
+    case "leave": {
+      await interaction.deferReply();
+      const r = await botLeave(guildId, userTag, userId);
+      await interaction.editReply(r.message);
+      return;
+    }
+    case "play": {
+      const query = interaction.options.getString("query", true);
+      let fallbackChannelId: string | null = null;
+      const member = await interaction.guild.members.fetch(userId);
+      if (member.voice.channel) fallbackChannelId = member.voice.channel.id;
+      await interaction.deferReply();
+      const r = await botPlay(guildId, query, userTag, userId, fallbackChannelId);
+      await interaction.editReply(r.message);
+      return;
+    }
+    case "pause": {
+      const ok = botPause(guildId);
+      await interaction.reply({
+        content: ok ? "Paused." : "Nothing is playing.",
+        ephemeral: !ok,
+      });
+      return;
+    }
+    case "resume": {
+      const ok = botResume(guildId);
+      await interaction.reply({
+        content: ok ? "Resumed." : "Nothing to resume.",
+        ephemeral: !ok,
+      });
+      return;
+    }
+    case "skip": {
+      const ok = botSkip(guildId);
+      await interaction.reply({
+        content: ok ? "Skipped." : "Nothing to skip.",
+        ephemeral: !ok,
+      });
+      return;
+    }
+    case "stop": {
+      const ok = botStop(guildId);
+      await interaction.reply({
+        content: ok ? "Stopped and cleared queue." : "Nothing playing.",
+        ephemeral: !ok,
+      });
+      return;
+    }
+    case "queue": {
+      const status = getBotStatus(guildId);
+      const lines: string[] = [];
+      if (status.currentTrack) {
+        lines.push(`Now playing: ${status.currentTrack.title}`);
+      } else {
+        lines.push("Nothing playing.");
+      }
+      if (status.queue.length > 0) {
+        lines.push("");
+        lines.push("Queue:");
+        status.queue.slice(0, 10).forEach((t, i) => {
+          lines.push(`${i + 1}. ${t.title}`);
+        });
+        if (status.queue.length > 10) {
+          lines.push(`...and ${status.queue.length - 10} more`);
+        }
+      }
+      await interaction.reply({ content: lines.join("\n"), ephemeral: true });
+      return;
+    }
+  }
+}
+
+export async function startDiscordBot(): Promise<void> {
+  if (!BOT_TOKEN) {
+    logger.warn("DISCORD_BOT_TOKEN not set; bot will not start");
+    return;
+  }
+  if (client) return;
+  client = new Client({
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildVoiceStates,
+      GatewayIntentBits.GuildMessages,
+    ],
+  });
+  client.once(Events.ClientReady, async (c) => {
+    logger.info({ tag: c.user.tag, guilds: c.guilds.cache.size }, "Discord bot ready");
+    await registerSlashCommands();
+  });
+  client.on(Events.InteractionCreate, (i) => {
+    void handleInteraction(i);
+  });
+  client.on(Events.Error, (err) => {
+    logger.error({ err }, "Discord client error");
+  });
+  try {
+    await client.login(BOT_TOKEN);
+  } catch (err) {
+    logger.error({ err }, "Discord bot login failed");
+    client = null;
+  }
+}

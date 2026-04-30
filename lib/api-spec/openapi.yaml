@@ -3,20 +3,27 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: RallyBot Music API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: guilds
+    description: Discord guilds
+  - name: bot
+    description: Music bot control
+  - name: stats
+    description: Dashboard statistics
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +31,350 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      tags: [auth]
+      summary: Get currently logged-in Discord user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUser"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout current user
+      responses:
+        "204":
+          description: Logged out
+
+  /guilds:
+    get:
+      operationId: listGuilds
+      tags: [guilds]
+      summary: List Discord guilds where the bot and user are both present
+      responses:
+        "200":
+          description: Guild list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuildList"
+
+  /guilds/{guildId}/channels:
+    get:
+      operationId: listVoiceChannels
+      tags: [guilds]
+      summary: List voice channels in a guild
+      parameters:
+        - in: path
+          name: guildId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Voice channels
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceChannelList"
+
+  /bot/status/{guildId}:
+    get:
+      operationId: getBotStatus
+      tags: [bot]
+      summary: Get current bot status in a guild (current track, queue, channel)
+      parameters:
+        - in: path
+          name: guildId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Bot status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotStatus"
+
+  /bot/join:
+    post:
+      operationId: botJoin
+      tags: [bot]
+      summary: Make the bot join a voice channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinChannelBody"
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /bot/leave:
+    post:
+      operationId: botLeave
+      tags: [bot]
+      summary: Make the bot leave the voice channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuildOnlyBody"
+      responses:
+        "200":
+          description: Left
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /bot/play:
+    post:
+      operationId: botPlay
+      tags: [bot]
+      summary: Queue a YouTube URL or search term
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayBody"
+      responses:
+        "200":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayResult"
+
+  /bot/pause:
+    post:
+      operationId: botPause
+      tags: [bot]
+      summary: Pause the current track
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuildOnlyBody"
+      responses:
+        "200":
+          description: Paused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /bot/resume:
+    post:
+      operationId: botResume
+      tags: [bot]
+      summary: Resume the current track
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuildOnlyBody"
+      responses:
+        "200":
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /bot/skip:
+    post:
+      operationId: botSkip
+      tags: [bot]
+      summary: Skip current track
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuildOnlyBody"
+      responses:
+        "200":
+          description: Skipped
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /bot/stop:
+    post:
+      operationId: botStop
+      tags: [bot]
+      summary: Stop playback and clear queue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuildOnlyBody"
+      responses:
+        "200":
+          description: Stopped
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /bot/queue/remove:
+    post:
+      operationId: botRemoveQueueItem
+      tags: [bot]
+      summary: Remove a track from the queue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveQueueBody"
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /bot/volume:
+    post:
+      operationId: botSetVolume
+      tags: [bot]
+      summary: Set playback volume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VolumeBody"
+      responses:
+        "200":
+          description: Volume set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /stats/summary:
+    get:
+      operationId: getStatsSummary
+      tags: [stats]
+      summary: Dashboard summary stats (totals across all guilds)
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsSummary"
+
+  /stats/playback-history:
+    get:
+      operationId: getPlaybackHistory
+      tags: [stats]
+      summary: Songs-played-per-day series for the last N days
+      parameters:
+        - in: query
+          name: days
+          required: false
+          schema:
+            type: integer
+            default: 7
+      responses:
+        "200":
+          description: Playback history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaybackHistory"
+
+  /stats/top-tracks:
+    get:
+      operationId: getTopTracks
+      tags: [stats]
+      summary: Most played tracks across all guilds
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Top tracks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopTracks"
+
+  /stats/top-guilds:
+    get:
+      operationId: getTopGuilds
+      tags: [stats]
+      summary: Top guilds by playback count
+      responses:
+        "200":
+          description: Top guilds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopGuilds"
+
+  /logs:
+    get:
+      operationId: getLogs
+      tags: [stats]
+      summary: Recent activity log entries
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogEntries"
+
+  /commands:
+    get:
+      operationId: listCommands
+      tags: [bot]
+      summary: List supported slash commands
+      responses:
+        "200":
+          description: Commands
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandList"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +382,338 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    SimpleOk:
+      type: object
+      properties:
+        ok:
+          type: boolean
+      required: [ok]
+
+    DiscordUser:
+      type: object
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        globalName:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          nullable: true
+      required: [id, username]
+
+    CurrentUser:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        user:
+          $ref: "#/components/schemas/DiscordUser"
+        loginUrl:
+          type: string
+      required: [authenticated, loginUrl]
+
+    Guild:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        iconUrl:
+          type: string
+          nullable: true
+        botPresent:
+          type: boolean
+      required: [id, name, botPresent]
+
+    GuildList:
+      type: object
+      properties:
+        guilds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Guild"
+      required: [guilds]
+
+    VoiceChannel:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        memberCount:
+          type: integer
+      required: [id, name, memberCount]
+
+    VoiceChannelList:
+      type: object
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/VoiceChannel"
+      required: [channels]
+
+    Track:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+        thumbnail:
+          type: string
+          nullable: true
+        durationSec:
+          type: integer
+        author:
+          type: string
+          nullable: true
+        requestedBy:
+          type: string
+          nullable: true
+      required: [id, title, url, durationSec]
+
+    BotStatus:
+      type: object
+      properties:
+        guildId:
+          type: string
+        connected:
+          type: boolean
+        channelId:
+          type: string
+          nullable: true
+        channelName:
+          type: string
+          nullable: true
+        playing:
+          type: boolean
+        paused:
+          type: boolean
+        volume:
+          type: integer
+        currentTrack:
+          $ref: "#/components/schemas/Track"
+          nullable: true
+        positionSec:
+          type: integer
+        queue:
+          type: array
+          items:
+            $ref: "#/components/schemas/Track"
+      required:
+        - guildId
+        - connected
+        - playing
+        - paused
+        - volume
+        - positionSec
+        - queue
+
+    JoinChannelBody:
+      type: object
+      properties:
+        guildId:
+          type: string
+        channelId:
+          type: string
+      required: [guildId, channelId]
+
+    GuildOnlyBody:
+      type: object
+      properties:
+        guildId:
+          type: string
+      required: [guildId]
+
+    PlayBody:
+      type: object
+      properties:
+        guildId:
+          type: string
+        query:
+          type: string
+        channelId:
+          type: string
+          nullable: true
+      required: [guildId, query]
+
+    PlayResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        track:
+          $ref: "#/components/schemas/Track"
+          nullable: true
+        queuePosition:
+          type: integer
+        message:
+          type: string
+      required: [ok, message, queuePosition]
+
+    RemoveQueueBody:
+      type: object
+      properties:
+        guildId:
+          type: string
+        trackId:
+          type: string
+      required: [guildId, trackId]
+
+    VolumeBody:
+      type: object
+      properties:
+        guildId:
+          type: string
+        volume:
+          type: integer
+          minimum: 0
+          maximum: 200
+      required: [guildId, volume]
+
+    StatsSummary:
+      type: object
+      properties:
+        totalGuilds:
+          type: integer
+        activeVoiceConnections:
+          type: integer
+        totalSongsPlayed:
+          type: integer
+        totalListeningHours:
+          type: number
+        currentlyPlaying:
+          type: integer
+      required:
+        - totalGuilds
+        - activeVoiceConnections
+        - totalSongsPlayed
+        - totalListeningHours
+        - currentlyPlaying
+
+    PlaybackHistoryPoint:
+      type: object
+      properties:
+        date:
+          type: string
+        count:
+          type: integer
+      required: [date, count]
+
+    PlaybackHistory:
+      type: object
+      properties:
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaybackHistoryPoint"
+      required: [points]
+
+    TopTrack:
+      type: object
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+        thumbnail:
+          type: string
+          nullable: true
+        playCount:
+          type: integer
+      required: [title, url, playCount]
+
+    TopTracks:
+      type: object
+      properties:
+        tracks:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopTrack"
+      required: [tracks]
+
+    TopGuild:
+      type: object
+      properties:
+        guildId:
+          type: string
+        guildName:
+          type: string
+        playCount:
+          type: integer
+      required: [guildId, guildName, playCount]
+
+    TopGuilds:
+      type: object
+      properties:
+        guilds:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopGuild"
+      required: [guilds]
+
+    LogEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        guildId:
+          type: string
+          nullable: true
+        guildName:
+          type: string
+          nullable: true
+        userId:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        action:
+          type: string
+        detail:
+          type: string
+          nullable: true
+      required: [id, createdAt, action]
+
+    LogEntries:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogEntry"
+      required: [entries]
+
+    Command:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        usage:
+          type: string
+      required: [name, description, usage]
+
+    CommandList:
+      type: object
+      properties:
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/Command"
+      required: [commands]
