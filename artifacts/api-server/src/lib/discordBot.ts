@@ -24,11 +24,77 @@ import {
   type AudioPlayer,
   type AudioResource,
 } from "@discordjs/voice";
-import ytdl from "@distube/ytdl-core";
 import ytsr from "@distube/ytsr";
 import { db, logsTable, playbackEventsTable } from "@workspace/db";
 import { logger } from "./logger";
 import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile as execFileCb } from "node:child_process";
+
+const execFile = promisify(execFileCb);
+
+type YtDlpInfo = {
+  id: string;
+  title: string;
+  webpage_url: string;
+  duration: number | null;
+  uploader: string | null;
+  thumbnail: string | null;
+};
+
+async function ytdlpInfo(url: string): Promise<YtDlpInfo | null> {
+  try {
+    const { stdout } = await execFile(
+      "yt-dlp",
+      [
+        "--no-warnings",
+        "--no-playlist",
+        "--skip-download",
+        "--dump-single-json",
+        url,
+      ],
+      { maxBuffer: 1024 * 1024 * 20 },
+    );
+    const j = JSON.parse(stdout) as Record<string, unknown>;
+    return {
+      id: String(j["id"] ?? ""),
+      title: String(j["title"] ?? "Unknown"),
+      webpage_url: String(j["webpage_url"] ?? url),
+      duration: typeof j["duration"] === "number" ? (j["duration"] as number) : null,
+      uploader: typeof j["uploader"] === "string" ? (j["uploader"] as string) : null,
+      thumbnail: typeof j["thumbnail"] === "string" ? (j["thumbnail"] as string) : null,
+    };
+  } catch (err) {
+    logger.error({ err, url }, "yt-dlp info failed");
+    return null;
+  }
+}
+
+function ytdlpStream(url: string): import("node:stream").Readable {
+  const child = spawn(
+    "yt-dlp",
+    [
+      "--no-warnings",
+      "--no-playlist",
+      "--quiet",
+      "-f",
+      "bestaudio[ext=webm][acodec=opus]/bestaudio[ext=m4a]/bestaudio",
+      "-o",
+      "-",
+      url,
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  child.stderr.on("data", (chunk: Buffer) => {
+    const line = chunk.toString().trim();
+    if (line) logger.warn({ ytDlp: line }, "yt-dlp stderr");
+  });
+  child.on("error", (err) => {
+    logger.error({ err, url }, "yt-dlp spawn error");
+  });
+  return child.stdout;
+}
 
 export type Track = {
   id: string;
@@ -128,11 +194,7 @@ async function onTrackEnd(s: GuildState): Promise<void> {
 
 async function playTrack(s: GuildState, track: Track): Promise<void> {
   try {
-    const stream = ytdl(track.url, {
-      filter: "audioonly",
-      quality: "highestaudio",
-      highWaterMark: 1 << 25,
-    });
+    const stream = ytdlpStream(track.url);
     const resource = createAudioResource(stream, {
       inputType: StreamType.Arbitrary,
       inlineVolume: true,
@@ -241,23 +303,17 @@ export async function resolveTrack(
       return null;
     }
   }
-  try {
-    const info = await ytdl.getInfo(videoUrl);
-    const v = info.videoDetails;
-    const thumb = v.thumbnails?.[v.thumbnails.length - 1]?.url ?? null;
-    return {
-      id: randomUUID(),
-      title: v.title,
-      url: v.video_url,
-      thumbnail: thumb,
-      durationSec: parseInt(v.lengthSeconds ?? "0", 10) || 0,
-      author: v.author?.name ?? null,
-      requestedBy,
-    };
-  } catch (err) {
-    logger.error({ err, videoUrl }, "ytdl.getInfo failed");
-    return null;
-  }
+  const info = await ytdlpInfo(videoUrl);
+  if (!info) return null;
+  return {
+    id: randomUUID(),
+    title: info.title,
+    url: info.webpage_url,
+    thumbnail: info.thumbnail,
+    durationSec: info.duration ? Math.floor(info.duration) : 0,
+    author: info.uploader,
+    requestedBy,
+  };
 }
 
 export async function botJoinChannel(
