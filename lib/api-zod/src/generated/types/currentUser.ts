@@ -5,10 +5,14 @@
  * RallyBot Music API
  * OpenAPI spec version: 0.1.0
  */
+import type { CurrentUserRole } from "./currentUserRole";
+import type { DiscordRoleItem } from "./discordRoleItem";
 import type { DiscordUser } from "./discordUser";
 
 export interface CurrentUser {
   authenticated: boolean;
   user?: DiscordUser;
   loginUrl: string;
+  role?: CurrentUserRole;
+  discordRoles?: DiscordRoleItem[] | null;
 }

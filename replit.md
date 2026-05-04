@@ -21,20 +21,50 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
+- `pnpm --filter @workspace/db run push-force` — push DB schema changes (dev only)
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
 
-## Project: RallyBot Music
+## Project: Discord Web Interface
 
-Personal Discord music bot with a dark dashboard for control.
+Dark dashboard for a Discord server with music bot control, role-based access, and ticket system.
 
-- **Frontend** (`artifacts/web`): React + Vite + wouter + TanStack Query + shadcn/ui + recharts + lucide. Dark navy theme with purple accent. Pages: `/login`, `/dashboard`, `/player`, `/commands`, `/logs`, `/settings`.
-- **Backend** (`artifacts/api-server`): Express 5 + Discord.js v14 + @discordjs/voice + @distube/ytdl-core. Singleton bot manager (`src/lib/discordBot.ts`) holds per-guild state (queue, player, connection). Discord OAuth via `src/lib/auth.ts` (cookie session, table `sessions`).
-- **Discord App**: Client ID `1499097709943066715` (hardcoded). Secrets used: `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET`.
-- **OAuth redirect URI** (must be added in the Discord Developer Portal under OAuth2 → Redirects): `<your-domain>/api/auth/discord/callback` for both the dev domain and the published domain.
-- **Slash commands** registered globally on startup: `/join /leave /play /pause /resume /skip /stop /queue`.
-- **DB tables**: `users`, `sessions`, `logs`, `playback_events`. Push schema with `pnpm --filter @workspace/db run push`.
-- **API contract**: `lib/api-spec/openapi.yaml`. Regenerate hooks/Zod with `pnpm --filter @workspace/api-spec run codegen`.
-- **Bot dependencies**: discord.js, @discordjs/voice, @distube/ytdl-core, @distube/ytsr, libsodium-wrappers, ffmpeg-static, prism-media. All externalized in `artifacts/api-server/build.mjs`.
+### Frontend (`artifacts/web`)
+React + Vite + wouter + TanStack Query + shadcn/ui + recharts + lucide. Dark theme with RGB ambient effects.
+
+**Pages:**
+- `/login` — Discord OAuth login page
+- `/dashboard` — Statistics overview (role-aware content)
+- `/player` — Music bot control (owner/dev only)
+- `/commands` — Bot slash commands (owner/dev only)
+- `/my-roles` — Discord role viewer (owner/dev only)
+- `/tickets` — Ticket system with full CRUD
+- `/logs` — Activity logs (mod+ only)
+- `/settings` — User settings
+
+**Role-based navigation:** Owner/Dev see all pages; Mod sees Dashboard+Protokolle+Tickets+Einstellungen; Member sees Dashboard+Tickets+Einstellungen.
+
+### Backend (`artifacts/api-server`)
+Express 5 + Discord.js v14 + @discordjs/voice + yt-dlp (system binary).
+
+**Key files:**
+- `src/lib/discordBot.ts` — Bot singleton, guild state, `fetchGuildMemberRoles()` with 5-min TTL cache
+- `src/lib/auth.ts` — Discord OAuth, cookie sessions
+- `src/lib/roles.ts` — Role tier computation (`owner > dev > mod > member`)
+- `src/routes/auth.ts` — `/auth/me` returns `role` + `discordRoles`
+- `src/routes/tickets.ts` — Full ticket CRUD with role-based permissions
+
+**Discord App:** Client ID `1499097709943066715`. Secrets: `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET`.
+
+**OAuth:** `?fresh_login=1` marker suppresses auto-logout on fresh logins. App auto-logouts users on page reload for security.
+
+### DB Tables
+`users`, `sessions`, `logs`, `playback_events`, `tickets`, `ticket_messages`
+
+Ticket status: `open → claimed → closed`. Members see own tickets only; mod+ see all; owner/dev can delete.
+
+### API Contract
+`lib/api-spec/openapi.yaml`. Regenerate: `pnpm --filter @workspace/api-spec run codegen`.
+
+**Note on Orval naming:** Request body schema names must differ from `{operationId}Body` pattern to avoid duplicate export conflicts between Zod validators and TypeScript types.

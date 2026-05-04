@@ -28,6 +28,16 @@ export const GetCurrentUserResponse = zod.object({
     })
     .optional(),
   loginUrl: zod.string(),
+  role: zod.enum(["owner", "dev", "mod", "member"]).nullish(),
+  discordRoles: zod
+    .array(
+      zod.object({
+        id: zod.string(),
+        name: zod.string(),
+        color: zod.string().nullish(),
+      }),
+    )
+    .nullish(),
 });
 
 /**
@@ -336,6 +346,132 @@ export const GetLogsResponse = zod.object({
       detail: zod.string().nullish(),
     }),
   ),
+});
+
+/**
+ * @summary List tickets
+ */
+export const ListTicketsResponse = zod.object({
+  tickets: zod.array(
+    zod.object({
+      id: zod.number(),
+      guildId: zod.string(),
+      title: zod.string(),
+      description: zod.string(),
+      status: zod.enum(["open", "claimed", "closed"]),
+      createdByUserId: zod.string(),
+      createdByUsername: zod.string(),
+      claimedByUserId: zod.string().nullish(),
+      claimedByUsername: zod.string().nullish(),
+      closedReason: zod.string().nullish(),
+      closedAt: zod.coerce.date().nullish(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Create a new ticket
+ */
+export const CreateTicketBody = zod.object({
+  guildId: zod.string().nullish(),
+  title: zod.string(),
+  description: zod.string(),
+});
+
+/**
+ * @summary Get ticket detail with messages
+ */
+export const GetTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetTicketResponse = zod.object({
+  ticket: zod.object({
+    id: zod.number(),
+    guildId: zod.string(),
+    title: zod.string(),
+    description: zod.string(),
+    status: zod.enum(["open", "claimed", "closed"]),
+    createdByUserId: zod.string(),
+    createdByUsername: zod.string(),
+    claimedByUserId: zod.string().nullish(),
+    claimedByUsername: zod.string().nullish(),
+    closedReason: zod.string().nullish(),
+    closedAt: zod.coerce.date().nullish(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+  messages: zod.array(
+    zod.object({
+      id: zod.number(),
+      ticketId: zod.number(),
+      userId: zod.string(),
+      username: zod.string(),
+      content: zod.string(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete a ticket (owner/dev only)
+ */
+export const DeleteTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteTicketResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Post a message in a ticket
+ */
+export const PostTicketMessageParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PostTicketMessageBody = zod.object({
+  content: zod.string(),
+});
+
+/**
+ * @summary Claim a ticket
+ */
+export const ClaimTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ClaimTicketResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Close a ticket with optional reason
+ */
+export const CloseTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const CloseTicketBody = zod.object({
+  reason: zod.string().nullish(),
+});
+
+export const CloseTicketResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Reopen a closed ticket
+ */
+export const ReopenTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ReopenTicketResponse = zod.object({
+  ok: zod.boolean(),
 });
 
 /**

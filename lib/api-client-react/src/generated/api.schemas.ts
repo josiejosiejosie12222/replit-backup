@@ -20,10 +20,29 @@ export interface DiscordUser {
   avatarUrl?: string | null;
 }
 
+export interface DiscordRoleItem {
+  id: string;
+  name: string;
+  color?: string | null;
+}
+
+export type CurrentUserRole =
+  | (typeof CurrentUserRole)[keyof typeof CurrentUserRole]
+  | null;
+
+export const CurrentUserRole = {
+  owner: "owner",
+  dev: "dev",
+  mod: "mod",
+  member: "member",
+} as const;
+
 export interface CurrentUser {
   authenticated: boolean;
   user?: DiscordUser;
   loginUrl: string;
+  role?: CurrentUserRole;
+  discordRoles?: DiscordRoleItem[] | null;
 }
 
 export interface Guild {
@@ -179,6 +198,70 @@ export interface Command {
 
 export interface CommandList {
   commands: Command[];
+}
+
+export type TicketStatus = (typeof TicketStatus)[keyof typeof TicketStatus];
+
+export const TicketStatus = {
+  open: "open",
+  claimed: "claimed",
+  closed: "closed",
+} as const;
+
+export interface Ticket {
+  id: number;
+  guildId: string;
+  title: string;
+  description: string;
+  status: TicketStatus;
+  createdByUserId: string;
+  createdByUsername: string;
+  claimedByUserId?: string | null;
+  claimedByUsername?: string | null;
+  closedReason?: string | null;
+  closedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TicketMsg {
+  id: number;
+  ticketId: number;
+  userId: string;
+  username: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface TicketList {
+  tickets: Ticket[];
+}
+
+export interface TicketDetail {
+  ticket: Ticket;
+  messages: TicketMsg[];
+}
+
+export interface TicketCreated {
+  ticket: Ticket;
+}
+
+export interface TicketMessageCreated {
+  message: TicketMsg;
+}
+
+export interface TicketInput {
+  guildId?: string | null;
+  title: string;
+  description: string;
+}
+
+export interface TicketMessageBody {
+  content: string;
+}
+
+export interface TicketCloseInput {
+  reason?: string | null;
 }
 
 export type SearchTracksParams = {

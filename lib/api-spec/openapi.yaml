@@ -18,6 +18,8 @@ tags:
     description: Music bot control
   - name: stats
     description: Dashboard statistics
+  - name: tickets
+    description: Ticket system
 paths:
   /healthz:
     get:
@@ -390,6 +392,160 @@ paths:
               schema:
                 $ref: "#/components/schemas/LogEntries"
 
+  /tickets:
+    get:
+      operationId: listTickets
+      tags: [tickets]
+      summary: List tickets
+      responses:
+        "200":
+          description: Ticket list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketList"
+    post:
+      operationId: createTicket
+      tags: [tickets]
+      summary: Create a new ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketCreated"
+
+  /tickets/{id}:
+    get:
+      operationId: getTicket
+      tags: [tickets]
+      summary: Get ticket detail with messages
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketDetail"
+    delete:
+      operationId: deleteTicket
+      tags: [tickets]
+      summary: Delete a ticket (owner/dev only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /tickets/{id}/messages:
+    post:
+      operationId: postTicketMessage
+      tags: [tickets]
+      summary: Post a message in a ticket
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketMessageBody"
+      responses:
+        "201":
+          description: Posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketMessageCreated"
+
+  /tickets/{id}/claim:
+    post:
+      operationId: claimTicket
+      tags: [tickets]
+      summary: Claim a ticket
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Claimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /tickets/{id}/close:
+    post:
+      operationId: closeTicket
+      tags: [tickets]
+      summary: Close a ticket with optional reason
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketCloseInput"
+      responses:
+        "200":
+          description: Closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /tickets/{id}/reopen:
+    post:
+      operationId: reopenTicket
+      tags: [tickets]
+      summary: Reopen a closed ticket
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Reopened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
   /commands:
     get:
       operationId: listCommands
@@ -434,6 +590,18 @@ components:
           nullable: true
       required: [id, username]
 
+    DiscordRoleItem:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        color:
+          type: string
+          nullable: true
+      required: [id, name]
+
     CurrentUser:
       type: object
       properties:
@@ -443,6 +611,15 @@ components:
           $ref: "#/components/schemas/DiscordUser"
         loginUrl:
           type: string
+        role:
+          type: string
+          enum: [owner, dev, mod, member]
+          nullable: true
+        discordRoles:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRoleItem"
+          nullable: true
       required: [authenticated, loginUrl]
 
     Guild:
@@ -771,3 +948,120 @@ components:
           items:
             $ref: "#/components/schemas/Command"
       required: [commands]
+
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: integer
+        guildId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [open, claimed, closed]
+        createdByUserId:
+          type: string
+        createdByUsername:
+          type: string
+        claimedByUserId:
+          type: string
+          nullable: true
+        claimedByUsername:
+          type: string
+          nullable: true
+        closedReason:
+          type: string
+          nullable: true
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, guildId, title, description, status, createdByUserId, createdByUsername, createdAt, updatedAt]
+
+    TicketMsg:
+      type: object
+      properties:
+        id:
+          type: integer
+        ticketId:
+          type: integer
+        userId:
+          type: string
+        username:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, ticketId, userId, username, content, createdAt]
+
+    TicketList:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+      required: [tickets]
+
+    TicketDetail:
+      type: object
+      properties:
+        ticket:
+          $ref: "#/components/schemas/Ticket"
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/TicketMsg"
+      required: [ticket, messages]
+
+    TicketCreated:
+      type: object
+      properties:
+        ticket:
+          $ref: "#/components/schemas/Ticket"
+      required: [ticket]
+
+    TicketMessageCreated:
+      type: object
+      properties:
+        message:
+          $ref: "#/components/schemas/TicketMsg"
+      required: [message]
+
+    TicketInput:
+      type: object
+      properties:
+        guildId:
+          type: string
+          nullable: true
+        title:
+          type: string
+        description:
+          type: string
+      required: [title, description]
+
+    TicketMessageBody:
+      type: object
+      properties:
+        content:
+          type: string
+      required: [content]
+
+    TicketCloseInput:
+      type: object
+      properties:
+        reason:
+          type: string
+          nullable: true

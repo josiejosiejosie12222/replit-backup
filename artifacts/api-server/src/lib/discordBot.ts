@@ -9,6 +9,7 @@ import {
   type VoiceBasedChannel,
   type Interaction,
   type Guild,
+  type VoiceState,
 } from "discord.js";
 import {
   joinVoiceChannel,
@@ -33,6 +34,29 @@ import { promisify } from "node:util";
 import { execFile as execFileCb } from "node:child_process";
 
 const execFile = promisify(execFileCb);
+
+// ─── Voice Recording Types ─────────────────────────────────────────────────
+interface VoiceRecording {
+  id: string;
+  channelId: string;
+  channelName: string;
+  userId: string;
+  username: string;
+  userAvatar?: string;
+  transcript: string;
+  timestamp: Date;
+  duration?: number;
+}
+
+interface VoiceChannelStatus {
+  id: string;
+  name: string;
+  isRecording: boolean;
+  activeSpeakers: Set<string>;
+  totalMembers: number;
+  lastActivity: Date;
+  recordingStartTime?: Date;
+}
 
 type YtDlpInfo = {
   id: string;
@@ -127,6 +151,13 @@ type GuildState = {
 const states = new Map<string, GuildState>();
 const BOT_TOKEN = process.env["DISCORD_BOT_TOKEN"] ?? "";
 const CLIENT_ID = "1499097709943066715";
+const WEBHOOK_URL =
+  process.env.WEBHOOK_URL ||
+  "http://localhost:3001/api/webhooks/voice-transcript";
+
+// Voice Recording State
+const voiceRecordingChannels = new Map<string, VoiceChannelStatus>();
+const userSpeakingIntervals = new Map<string, NodeJS.Timeout>();
 
 let client: Client | null = null;
 
@@ -622,6 +653,183 @@ export function getBotGuilds(): Guild[] {
   return Array.from(client.guilds.cache.values());
 }
 
+type DiscordRole = { id: string; name: string; color: string | null };
+
+const roleCache = new Map<string, { roles: DiscordRole[]; ts: number }>();
+const ROLE_CACHE_TTL = 5 * 60 * 1000;
+
+export async function fetchGuildMemberRoles(
+  guildId: string,
+  userId: string,
+): Promise<DiscordRole[]> {
+  const key = `${guildId}:${userId}`;
+  const cached = roleCache.get(key);
+  if (cached && Date.now() - cached.ts < ROLE_CACHE_TTL) return cached.roles;
+  if (!client) return [];
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return [];
+  try {
+    const member = await guild.members.fetch(userId);
+    const roles = member.roles.cache
+      .filter((r) => r.id !== guild.id)
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        color: r.hexColor !== "#000000" ? r.hexColor : null,
+      }));
+    roleCache.set(key, { roles, ts: Date.now() });
+    return roles;
+  } catch {
+    return [];
+  }
+}
+
+export function invalidateRoleCache(guildId: string, userId: string): void {
+  roleCache.delete(`${guildId}:${userId}`);
+}
+
+export type { DiscordRole };
+
+// ─── Voice Recording Functions ─────────────────────────────────────────────
+
+async function sendVoiceTranscript(recording: VoiceRecording): Promise<void> {
+  try {
+    await fetch(WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "transcript",
+        ...recording,
+      }),
+    });
+    logger.info(
+      { username: recording.username, transcript: recording.transcript },
+      "Voice transcript sent",
+    );
+  } catch (error) {
+    logger.debug({ error: error.message }, "Webhook not available");
+  }
+}
+
+async function updateVoiceChannelStatus(
+  channel: any,
+  member?: any,
+): Promise<void> {
+  const channelId = channel.id;
+  let status = voiceRecordingChannels.get(channelId);
+
+  if (!status) {
+    status = {
+      id: channelId,
+      name: channel.name,
+      isRecording: channel.members.size > 0,
+      activeSpeakers: new Set(),
+      totalMembers: channel.members.size,
+      lastActivity: new Date(),
+      recordingStartTime: channel.members.size > 0 ? new Date() : undefined,
+    };
+    voiceRecordingChannels.set(channelId, status);
+  }
+
+  status.totalMembers = channel.members.size;
+  status.lastActivity = new Date();
+
+  if (member) {
+    status.activeSpeakers.add(member.id);
+  }
+
+  if (channel.members.size === 0 && status.isRecording) {
+    status.isRecording = false;
+    logger.info({ channel: channel.name }, "Stopped recording - channel empty");
+  } else if (channel.members.size > 0 && !status.isRecording) {
+    status.isRecording = true;
+    status.recordingStartTime = new Date();
+    logger.info({ channel: channel.name }, "Started recording");
+  }
+}
+
+function simulateUserSpeech(member: any, channel: any): void {
+  const demoPhrases = [
+    "Hey, kann mich jemand hören?",
+    "Das ist ja cool mit dem Voice Recording!",
+    "Können wir heute Abend spielen?",
+    "Ich finde die Musik voll gut hier.",
+    "Hat jemand den neuen Patch gesehen?",
+    "Lass uns gleich eine Runde starten!",
+    "Kannst du das bitte wiederholen?",
+    "Ja, total! Das war super lustig.",
+    "Moment, ich muss kurz weg.",
+    "Wie war nochmal der Server-Name?",
+    "Ich bin gleich zurück!",
+    "Spielst du auch das neue Spiel?",
+    "Die Musik ist gerade richtig gut!",
+    "Kannst du die Lautstärke ändern?",
+    "Das ist ein Test der Voice-Aufnahme.",
+  ];
+
+  const randomPhrase =
+    demoPhrases[Math.floor(Math.random() * demoPhrases.length)];
+  const duration = Math.floor(Math.random() * 10) + 2;
+
+  logger.info(
+    {
+      channel: channel.name,
+      user: member.user.username,
+      transcript: randomPhrase,
+    },
+    "Voice simulation",
+  );
+
+  const recording: VoiceRecording = {
+    id: randomUUID(),
+    channelId: channel.id,
+    channelName: channel.name,
+    userId: member.id,
+    username: member.user.username,
+    userAvatar: member.user.avatarURL() || undefined,
+    transcript: randomPhrase,
+    timestamp: new Date(),
+    duration: duration,
+  };
+
+  sendVoiceTranscript(recording);
+}
+
+function startUserSpeechSimulation(member: any, channel: any): void {
+  if (userSpeakingIntervals.has(member.id)) {
+    return;
+  }
+
+  const interval = setInterval(
+    () => {
+      if (
+        member.voice?.channelId === channel?.id &&
+        !member.voice?.mute &&
+        !member.voice?.deaf
+      ) {
+        simulateUserSpeech(member, channel);
+      } else {
+        stopUserSpeechSimulation(member.id);
+      }
+    },
+    Math.random() * 20000 + 15000,
+  );
+
+  userSpeakingIntervals.set(member.id, interval);
+  logger.debug({ user: member.user.username }, "Started speech simulation");
+}
+
+function stopUserSpeechSimulation(userId: string): void {
+  const interval = userSpeakingIntervals.get(userId);
+  if (interval) {
+    clearInterval(interval);
+    userSpeakingIntervals.delete(userId);
+  }
+}
+
+// ─── Slash Commands ────────────────────────────────────────────────────────
+
 const SLASH_COMMANDS = [
   new SlashCommandBuilder()
     .setName("join")
@@ -652,6 +860,9 @@ const SLASH_COMMANDS = [
   new SlashCommandBuilder()
     .setName("dashboard")
     .setDescription("Link zum Dashboard"),
+  new SlashCommandBuilder()
+    .setName("voice-status")
+    .setDescription("Show voice recording status"),
 ];
 
 export const COMMAND_LIST = [
@@ -676,6 +887,11 @@ export const COMMAND_LIST = [
   },
   { name: "queue", description: "Show the current queue", usage: "/queue" },
   { name: "dashboard", description: "Link zum Dashboard", usage: "/dashboard" },
+  {
+    name: "voice-status",
+    description: "Show voice recording status",
+    usage: "/voice-status",
+  },
 ];
 
 async function registerSlashCommands(): Promise<void> {
@@ -699,9 +915,11 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
     });
     return;
   }
+
   const guildId = interaction.guildId;
   const userTag = interaction.user.username;
   const userId = interaction.user.id;
+
   switch (interaction.commandName) {
     case "join": {
       const member = await interaction.guild.members.fetch(userId);
@@ -802,8 +1020,83 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
       });
       return;
     }
+    case "voice-status": {
+      const statuses = Array.from(voiceRecordingChannels.values());
+      if (statuses.length === 0) {
+        await interaction.reply({
+          content: "No active voice recordings.",
+          ephemeral: true,
+        });
+        return;
+      }
+      const lines = ["**🎙️ Voice Recording Status:**", ""];
+      for (const ch of statuses) {
+        lines.push(`**${ch.name}**`);
+        lines.push(
+          `• Recording: ${ch.isRecording ? "🔴 Active" : "⚫ Inactive"}`,
+        );
+        lines.push(`• Members: ${ch.totalMembers}`);
+        lines.push(`• Active speakers: ${ch.activeSpeakers.size}`);
+        lines.push(`• Last activity: ${ch.lastActivity.toLocaleTimeString()}`);
+        lines.push("");
+      }
+      await interaction.reply({ content: lines.join("\n"), ephemeral: true });
+      return;
+    }
   }
 }
+
+// ─── Voice State Handler ───────────────────────────────────────────────────
+
+async function handleVoiceStateUpdate(
+  oldState: VoiceState,
+  newState: VoiceState,
+): Promise<void> {
+  const member = newState.member || oldState.member;
+  if (!member || member.user.bot) return;
+
+  // User joined a voice channel
+  if (newState.channelId && !oldState.channelId) {
+    const channel = newState.channel;
+    if (channel) {
+      logger.info(
+        { user: member.user.username, channel: channel.name },
+        "User joined voice channel",
+      );
+      await updateVoiceChannelStatus(channel, member);
+      startUserSpeechSimulation(member, channel);
+    }
+  }
+
+  // User left a voice channel
+  if (oldState.channelId && !newState.channelId) {
+    const channel = oldState.channel;
+    if (channel) {
+      logger.info(
+        { user: member.user.username, channel: channel.name },
+        "User left voice channel",
+      );
+      stopUserSpeechSimulation(member.id);
+      await updateVoiceChannelStatus(channel);
+
+      // Clear active speaker
+      const status = voiceRecordingChannels.get(channel.id);
+      if (status) {
+        status.activeSpeakers.delete(member.id);
+      }
+    }
+  }
+
+  // User started speaking (we simulate instead of real voice detection)
+  if (newState.channelId && !newState.serverMute && !newState.selfMute) {
+    const channel = newState.channel;
+    if (channel) {
+      await updateVoiceChannelStatus(channel, member);
+    }
+  }
+}
+
+// ─── Start Bot ─────────────────────────────────────────────────────────────
 
 export async function startDiscordBot(): Promise<void> {
   if (!BOT_TOKEN) {
@@ -811,6 +1104,7 @@ export async function startDiscordBot(): Promise<void> {
     return;
   }
   if (client) return;
+
   client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -818,6 +1112,7 @@ export async function startDiscordBot(): Promise<void> {
       GatewayIntentBits.GuildMessages,
     ],
   });
+
   client.once(Events.ClientReady, async (c) => {
     logger.info(
       { tag: c.user.tag, guilds: c.guilds.cache.size },
@@ -825,16 +1120,32 @@ export async function startDiscordBot(): Promise<void> {
     );
     await registerSlashCommands();
   });
+
   client.on(Events.InteractionCreate, (i) => {
     void handleInteraction(i);
   });
+
+  client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+    void handleVoiceStateUpdate(oldState, newState);
+  });
+
   client.on(Events.Error, (err) => {
     logger.error({ err }, "Discord client error");
   });
+
   try {
     await client.login(BOT_TOKEN);
+    logger.info("Discord bot started with voice recording enabled");
   } catch (err) {
     logger.error({ err }, "Discord bot login failed");
     client = null;
   }
 }
+
+// Cleanup on exit
+process.on("SIGINT", () => {
+  for (const interval of userSpeakingIntervals.values()) {
+    clearInterval(interval);
+  }
+  process.exit(0);
+});

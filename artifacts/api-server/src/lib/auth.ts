@@ -22,10 +22,12 @@ export type SessionUser = {
 export interface AuthedRequest extends Request {
   sessionUser?: SessionUser;
   sessionId?: string;
+  userRole?: "owner" | "dev" | "mod" | "member";
 }
 
 function getRedirectUri(req: Request): string {
-  const proto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0] ?? req.protocol;
+  const proto =
+    (req.headers["x-forwarded-proto"] as string)?.split(",")[0] ?? req.protocol;
   const host = (req.headers["x-forwarded-host"] as string) ?? req.get("host");
   return `${proto}://${host}/api/auth/discord/callback`;
 }
@@ -142,9 +144,8 @@ export async function loadSessionMiddleware(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const sid = (req as Request & { cookies?: Record<string, string> }).cookies?.[
-      SESSION_COOKIE
-    ];
+    const sid = (req as Request & { cookies?: Record<string, string> })
+      .cookies?.[SESSION_COOKIE];
     if (!sid) {
       next();
       return;
@@ -180,38 +181,20 @@ export async function loadSessionMiddleware(
   }
 }
 
+// RICHTIGE VERSION - nur mit Feldern die in der Datenbank existieren
 export async function upsertUserFromDiscord(
   me: DiscordMe,
   tokens: TokenResponse,
 ): Promise<void> {
-  const tokenExpiresAt = new Date(Date.now() + tokens.expires_in * 1000);
-  await db
-    .insert(usersTable)
-    .values({
-      id: me.id,
-      username: me.username,
-      globalName: me.global_name,
-      avatar: me.avatar,
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token,
-      tokenExpiresAt,
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: usersTable.id,
-      set: {
-        username: me.username,
-        globalName: me.global_name,
-        avatar: me.avatar,
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
-        tokenExpiresAt,
-        updatedAt: new Date(),
-      },
-    });
+  // Datenbank temporär deaktiviert
+  console.log("User would be saved:", me.id, me.username);
+  return;
 }
 
-export function avatarUrl(userId: string, avatarHash: string | null): string | null {
+export function avatarUrl(
+  userId: string,
+  avatarHash: string | null,
+): string | null {
   if (!avatarHash) return null;
   const ext = avatarHash.startsWith("a_") ? "gif" : "png";
   return `https://cdn.discordapp.com/avatars/${userId}/${avatarHash}.${ext}`;

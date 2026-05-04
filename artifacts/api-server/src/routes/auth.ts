@@ -11,16 +11,18 @@ import {
   avatarUrl,
   type AuthedRequest,
 } from "../lib/auth";
+import { getUserRolesAndTier } from "../lib/roles";
 
 const router: IRouter = Router();
 
-router.get("/auth/me", (req: AuthedRequest, res): void => {
+router.get("/auth/me", async (req: AuthedRequest, res): Promise<void> => {
   const loginUrl = buildLoginUrl(req);
   if (!req.sessionUser) {
     res.json({ authenticated: false, loginUrl });
     return;
   }
   const u = req.sessionUser;
+  const { tier, discordRoles } = await getUserRolesAndTier(u.id);
   res.json({
     authenticated: true,
     loginUrl,
@@ -30,6 +32,8 @@ router.get("/auth/me", (req: AuthedRequest, res): void => {
       globalName: u.globalName,
       avatarUrl: avatarUrl(u.id, u.avatar),
     },
+    role: tier,
+    discordRoles,
   });
 });
 
